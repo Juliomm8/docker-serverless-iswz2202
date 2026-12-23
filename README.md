@@ -99,6 +99,24 @@ docker logs --tail 40 iswz2202-hello
 - Las peticiones reales para Ana, Julio y sin parámetros devolvieron HTTP 200, `application/json` y los mensajes esperados.
 - `docker inspect` mostró el contenedor en estado `running` con el puerto `8084` del host publicado hacia el `8080` del contenedor. Los logs confirmaron que Tomcat inició en el puerto 8080.
 
+## Publicación en Docker Hub
+
+La imagen publicada es [`juliomm08/hello:1.0`](https://hub.docker.com/r/juliomm08/hello). La etiqueta remota `1.0` se verificó con `docker manifest inspect juliomm08/hello:1.0` y está disponible. Como la imagen ya existe en Docker Hub, no es necesario reconstruirla ni volver a publicarla para descargarla.
+
+Para descargarla:
+
+```powershell
+docker pull juliomm08/hello:1.0
+```
+
+Para ejecutarla localmente:
+
+```powershell
+docker run -d --name iswz2202-hello-hub -p 8085:8080 juliomm08/hello:1.0
+```
+
+El ejemplo publica el puerto interno 8080 en el puerto 8085 del equipo; se verificó que 8085 estaba disponible al documentarlo. El contenedor `iswz2202-hello` que ya usa 8084 se mantiene intacto.
+
 ## Estado actual
 
-El microservicio Java está probado y contenerizado. El contenedor `iswz2202-hello` se dejó en ejecución para la captura de evidencias. La imagen no se ha publicado en Docker Hub y Azure Functions todavía no está implementado.
+El microservicio Java está probado y contenerizado, y la imagen `juliomm08/hello:1.0` está publicada en Docker Hub. El contenedor `iswz2202-hello` se dejó en ejecución para la captura de evidencias. Azure Functions todavía no está implementado.
