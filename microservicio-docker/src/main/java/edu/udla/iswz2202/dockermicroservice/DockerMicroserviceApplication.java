@@ -1,12 +1,12 @@
-package edu.udla.iswz2202.microserviciodocker;
+package edu.udla.iswz2202.dockermicroservice;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class MicroservicioDockerApplication {
+public class DockerMicroserviceApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(MicroservicioDockerApplication.class, args);
+        SpringApplication.run(DockerMicroserviceApplication.class, args);
     }
 }

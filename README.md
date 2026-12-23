@@ -58,4 +58,4 @@ La aplicación devuelve JSON. Sin `name`, usa `mundo`.
 
 ## Estado de implementación
 
-Estructura inicial del proyecto Maven preparada. El endpoint REST y las pruebas automatizadas se incorporarán en los siguientes commits de esta fase. Docker y Azure Functions todavía no están implementados.
+El microservicio Java y el endpoint `GET /hello` están implementados. Las pruebas automatizadas del contrato HTTP se incorporarán en el siguiente commit de esta fase. Docker y Azure Functions todavía no están implementados.
