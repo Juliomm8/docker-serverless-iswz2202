@@ -1,0 +1,13 @@
+# Excluye los artefactos locales de Maven del contexto de construcción.
+target/
+
+# Excluye metadatos del repositorio y del IDE.
+.git/
+.idea/
+.vscode/
+*.iml
+
+# Excluye archivos de registro y configuración local.
+*.log
+.env
+.env.*
