@@ -125,6 +125,7 @@ docker logs --tail 40 iswz2202-hello
 
 - Los dos comandos `docker manifest inspect` confirmaron las etiquetas de las imágenes base.
 - `docker build --pull --progress=plain -t hello:1.0 .` terminó con éxito y creó la imagen `hello:1.0`. El build ejecutó las tres pruebas: **3 aprobadas, 0 fallos y 0 errores**.
+- En la verificación final, `mvn -B test` informó **3 pruebas, 0 fallos, 0 errores y 0 omitidas**; Maven reportó un tiempo total de **4,637 s** para ese comando.
 - Tiempo medido desde PowerShell para la construcción completa, incluyendo la descarga inicial de imágenes base: **46,015 segundos**.
 - Tiempo medido desde `docker run` hasta la primera respuesta HTTP 200: **2,038 segundos**.
 - Las peticiones reales para Ana, Julio y sin parámetros devolvieron HTTP 200, `application/json` y los mensajes esperados.
@@ -189,11 +190,14 @@ Las respuestas reales devolvieron HTTP 200, `application/json; charset=utf-8` y 
 ### Resultados reales y configuración
 
 - `mvn clean package` terminó con `BUILD SUCCESS`; JUnit ejecutó **4 pruebas, 0 fallos y 0 errores** (Ana, Julio, parámetro ausente y parámetro vacío). Tiempo local medido: **10,998 segundos**.
+- En la verificación final, `mvn -B test` informó **4 pruebas, 0 fallos, 0 errores y 0 omitidas**; Maven reportó un tiempo total de **3,209 s** para ese comando.
 - `mvn azure-functions:run` encontró Azure Functions Core Tools **4.17.0** y Functions Runtime **4.1055.300.26527**. El endpoint `hello` se registró como `[GET] http://localhost:7071/api/hello`.
 - El tiempo desde el inicio del comando Maven del runtime hasta la primera respuesta HTTP 200 fue **31,488 segundos**, medido localmente; incluye el arranque de Maven, Core Tools y el worker Java.
 - La primera compilación tuvo un error de importación de `HttpMethod`; se corrigió para usar `com.microsoft.azure.functions.HttpMethod`. La siguiente compilación pasó.
 - `func` no estaba en `PATH`, aunque Core Tools sí estaba instalado. Se resolvió usando su directorio solo en el `PATH` temporal del proceso. Azurite no estaba instalado y no se necesitó para este HTTP Trigger.
 - Se seleccionó expresamente la **modalidad local permitida por el docente**. No se contrataron ni crearon recursos en Azure; estas mediciones no representan tiempos de ejecución en Azure.
+
+En el cierre se repitieron seis solicitudes HTTP reales: `/hello` en Docker con `name=Ana`, `name=Julio` y sin parámetro, y `/api/hello` en Functions con los mismos tres casos. Todas respondieron HTTP 200, con tipo `application/json` y el mensaje esperado.
 
 ## Comparación arquitectónica
 
@@ -271,9 +275,17 @@ Serverless es una alternativa a evaluar para absorber ese patrón porque escala 
 
 Con Docker se puede dimensionar una plataforma para el pico y distribuir tráfico entre réplicas, pero el equipo debe mantener capacidad, balanceo, actualizaciones y observabilidad. Dos servidores de 2 vCPU y 4 GiB más un balanceador, aunque suman $60 bajo el supuesto de precio elegido, **no tienen capacidad demostrada** para este pico. El costo más bajo del modelo fijo no demuestra suficiencia; el costo de Serverless depende del volumen y duración facturables. Recomendaría probar primero Serverless para este perfil de ráfagas y conservar una alternativa de escalado con contenedores si las pruebas, latencia, límites o costos lo justifican.
 
+## Conclusiones
+
+El ejercicio permitió construir y verificar dos versiones Java de un endpoint HTTP con respuestas JSON: una aplicación Spring Boot empaquetada en una imagen Docker y una Azure Function con HTTP Trigger. Docker ofrece una unidad de empaquetado reproducible y control sobre el entorno; Functions reduce la administración del host y ofrece escalado por eventos dentro de los límites del plan.
+
+En este equipo, el servicio Docker respondió antes de la primera solicitud que el runtime local de Functions. Esa observación describe el arranque local de estas ejecuciones y no anticipa latencia ni rendimiento en producción. Las pruebas automatizadas existentes registraron tres casos para Spring/MockMvc y cuatro para la función; además se verificaron peticiones HTTP reales para las implementaciones locales.
+
+Para una carga uniforme y conocida, un despliegue de contenedores con capacidad dimensionada puede ofrecer costos previsibles y control operativo. Para picos variables, Serverless merece evaluarse por su escalado automático y facturación ligada al uso. La decisión final debe basarse en requisitos de latencia, volumen, límites, operación, persistencia y pruebas de carga; el proyecto no desplegó la función en Azure ni ejecutó pruebas de carga.
+
 ## Estado actual
 
-El servicio Java está probado en Spring Boot, Docker y Azure Functions local. La imagen `juliomm08/hello:1.0` está publicada en Docker Hub; el contenedor `iswz2202-hello` permanece activo en 8084 y el runtime local de Azure Functions permanece activo en 7071 para las capturas. No se ha realizado una comparación definitiva de arquitecturas ni una estimación de costos.
+La implementación Spring Boot está verificada localmente y su imagen `juliomm08/hello:1.0` está publicada en [Docker Hub](https://hub.docker.com/r/juliomm08/hello). La función Java se verificó con Core Tools en modalidad local, seleccionada por ser la permitida por el docente; no se crearon recursos en Azure. En la comprobación final, el contenedor `iswz2202-hello` seguía activo en 8084 y el runtime local atendía en 7071. Se documentaron la comparación arquitectónica, las respuestas a las preguntas del docente y estimaciones de costos basadas en supuestos. Las mediciones son locales y no hubo pruebas de carga.
 
 ## Evidencias visuales
 
@@ -290,3 +302,25 @@ Las capturas son archivos PNG copiados desde las imágenes originales del desarr
 3. **Respuestas de ambos endpoints:** se ven peticiones HTTP locales a Docker y Azure Functions, con estado 200, tipo JSON y los mensajes correspondientes. [Abrir evidencia](evidencias/03-respuestas-http-docker-y-serverless.png).
 
    ![Pruebas HTTP locales de Docker y Azure Functions](evidencias/03-respuestas-http-docker-y-serverless.png)
+
+## Declaración de uso de inteligencia artificial
+
+ChatGPT se utilizó para planificación, análisis y revisión. Codex se utilizó como asistente para la implementación, las pruebas, la documentación y el control de versiones. El estudiante participó en las decisiones tecnológicas, la configuración del entorno, la verificación manual, la publicación de la imagen en Docker Hub y la recopilación de evidencias. Esta declaración identifica esas participaciones sin atribuir al estudiante modificaciones de código que no haya realizado.
+
+## Referencias
+
+Fuentes oficiales consultadas el 23 de diciembre de 2026:
+
+- [Docker Docs: compilaciones multietapa](https://docs.docker.com/build/building/multi-stage/).
+- [Docker Docs: ejecución de contenedores](https://docs.docker.com/engine/containers/run/).
+- [Spring Boot 3.5: requisitos del sistema](https://docs.spring.io/spring-boot/3.5/system-requirements.html).
+- [JUnit 5: guía de usuario](https://docs.junit.org/5.12.2/user-guide/).
+- [Azure Functions: referencia para desarrolladores Java](https://learn.microsoft.com/en-us/azure/azure-functions/functions-reference-java).
+- [Azure Functions: crear una función Java con Maven](https://learn.microsoft.com/en-us/azure/azure-functions/functions-create-first-java-maven).
+- [Azure Functions: ejecución local con Core Tools](https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local).
+- [Azure Functions: precios](https://learn.microsoft.com/azure/azure-functions/pricing).
+- [Azure Functions: planes y escalado](https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale).
+- [Azure Functions: escalado controlado por eventos](https://learn.microsoft.com/azure/azure-functions/event-driven-scaling).
+- [Azure Functions: concurrencia](https://learn.microsoft.com/en-us/azure/azure-functions/functions-concurrency).
+- [DigitalOcean: precios de Droplets](https://www.digitalocean.com/pricing/droplets).
+- [DigitalOcean: precios de balanceadores](https://www.digitalocean.com/pricing/load-balancers).
