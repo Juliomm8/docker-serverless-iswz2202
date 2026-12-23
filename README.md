@@ -16,6 +16,35 @@ Implementar y comparar el mismo servicio REST mediante contenedores Docker y Azu
 - Azure Functions Core Tools v4, Azure Functions Java Library y Maven Plugin
 - Jackson para serializar la respuesta JSON de la función
 
+## Estructura del repositorio
+
+```text
+docker-serverless-iswz2202/
+├── AGENTS.md
+├── README.md
+├── evidencias/
+│   ├── 01-contenedor-docker-y-respuesta.png
+│   ├── 02-publicacion-docker-hub.png
+│   └── 03-respuestas-http-docker-y-serverless.png
+├── microservicio-docker/
+│   ├── .dockerignore
+│   ├── Dockerfile
+│   ├── pom.xml
+│   └── src/
+│       ├── main/java/edu/udla/iswz2202/dockermicroservice/
+│       ├── main/resources/application.properties
+│       └── test/java/edu/udla/iswz2202/dockermicroservice/
+└── funcion-serverless/
+    ├── host.json
+    ├── local.settings.example.json
+    ├── pom.xml
+    └── src/
+        ├── main/java/edu/udla/iswz2202/serverless/
+        └── test/java/edu/udla/iswz2202/serverless/
+```
+
+Los archivos generados por Maven están excluidos mediante `.gitignore`. La configuración local `funcion-serverless/local.settings.json` tampoco se publica.
+
 ## Microservicio REST
 
 El proyecto Maven está en [`microservicio-docker`](microservicio-docker). El endpoint `GET /hello` recibe el parámetro opcional `name`, usa `mundo` cuando se omite y responde HTTP 200 con JSON.
@@ -179,3 +208,19 @@ La tabla describe las implementaciones locales; no es la comparación definitiva
 ## Estado actual
 
 El servicio Java está probado en Spring Boot, Docker y Azure Functions local. La imagen `juliomm08/hello:1.0` está publicada en Docker Hub; el contenedor `iswz2202-hello` permanece activo en 8084 y el runtime local de Azure Functions permanece activo en 7071 para las capturas. No se ha realizado una comparación definitiva de arquitecturas ni una estimación de costos.
+
+## Evidencias visuales
+
+Las capturas son archivos PNG copiados desde las imágenes originales del desarrollo. Se seleccionaron las vistas que muestran el procedimiento técnico con claridad y se omitieron vistas repetidas o con pestañas de otros temas.
+
+1. **Contenedor Docker y respuesta del endpoint:** se observa la imagen `hello:1.0`, el contenedor `iswz2202-hello` publicado como `8084:8080` y una respuesta HTTP 200 en JSON. [Abrir evidencia](evidencias/01-contenedor-docker-y-respuesta.png).
+
+   ![Contenedor Docker activo y respuesta HTTP 200 del endpoint](evidencias/01-contenedor-docker-y-respuesta.png)
+
+2. **Publicación en Docker Hub:** la terminal muestra el envío de `juliomm08/hello:1.0` y el digest devuelto al completarse el push. [Abrir evidencia](evidencias/02-publicacion-docker-hub.png).
+
+   ![Publicación de la imagen 1.0 en Docker Hub](evidencias/02-publicacion-docker-hub.png)
+
+3. **Respuestas de ambos endpoints:** se ven peticiones HTTP locales a Docker y Azure Functions, con estado 200, tipo JSON y los mensajes correspondientes. [Abrir evidencia](evidencias/03-respuestas-http-docker-y-serverless.png).
+
+   ![Pruebas HTTP locales de Docker y Azure Functions](evidencias/03-respuestas-http-docker-y-serverless.png)
