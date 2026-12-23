@@ -58,4 +58,4 @@ La aplicación devuelve JSON. Sin `name`, usa `mundo`.
 
 ## Estado de implementación
 
-El microservicio Java y el endpoint `GET /hello` están implementados. Las pruebas automatizadas del contrato HTTP se incorporarán en el siguiente commit de esta fase. Docker y Azure Functions todavía no están implementados.
+El microservicio Java, el endpoint `GET /hello` y las pruebas MockMvc para `Ana`, `Julio` y el nombre predeterminado están implementados. Docker y Azure Functions todavía no están implementados.
