@@ -1,0 +1,15 @@
+# Salidas de Maven
+microservicio-docker/target/
+
+# Archivos compilados y de IDE
+*.class
+*.iml
+.idea/
+.classpath
+.project
+.settings/
+.vscode/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
