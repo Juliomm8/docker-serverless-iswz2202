@@ -4,25 +4,21 @@ Proyecto académico de la materia **ISWZ2202 — Diseño y Arquitectura de Softw
 
 ## Objetivo
 
-Implementar y comparar el mismo servicio REST mediante contenedores Docker y Azure Functions Serverless. En esta primera fase se prepara el repositorio y se implementa el microservicio REST en Java; Docker y Azure Functions quedan para fases posteriores.
+Implementar y comparar el mismo servicio REST mediante contenedores Docker y Azure Functions Serverless. El servicio Java ya está implementado y en esta fase se añade su contenerización con Docker. Azure Functions queda para una fase posterior.
 
 ## Tecnologías
 
 - Java 17
 - Apache Maven
-- Spring Boot 3.5.16
-- Spring Web
+- Spring Boot 3.5.16 y Spring Web
 - JUnit 5 y MockMvc
+- Docker con imágenes oficiales de Maven y Eclipse Temurin
 
-## Microservicio Java
+## Microservicio REST
 
-El proyecto Maven está en [`microservicio-docker`](microservicio-docker). El contrato previsto para el servicio es:
+El proyecto Maven está en [`microservicio-docker`](microservicio-docker). El endpoint `GET /hello` recibe el parámetro opcional `name`, usa `mundo` cuando se omite y responde HTTP 200 con JSON.
 
-| Método y ruta | Parámetro | Respuesta |
-| --- | --- | --- |
-| `GET /hello` | `name` opcional, valor predeterminado `mundo` | HTTP 200 y JSON con un saludo |
-
-Ejemplo de respuesta para `GET /hello?name=Ana`:
+Para `GET /hello?name=Ana`, el cuerpo es:
 
 ```json
 {
@@ -30,32 +26,79 @@ Ejemplo de respuesta para `GET /hello?name=Ana`:
 }
 ```
 
-## Compilación y ejecución
+### Verificación Java
 
-Desde el directorio del microservicio:
+Desde la raíz del repositorio:
 
 ```powershell
 cd microservicio-docker
 mvn clean verify
-mvn spring-boot:run
 ```
 
-La aplicación está configurada para escuchar en `0.0.0.0:8080`. Para cambiar el puerto desde la línea de comandos:
+La verificación automatizada del servicio contiene tres pruebas MockMvc: `Ana`, `Julio` y el nombre predeterminado.
+
+## Contenerización Docker
+
+### Dockerfile multietapa
+
+[`microservicio-docker/Dockerfile`](microservicio-docker/Dockerfile) usa dos etapas:
+
+1. **builder** usa `maven:3.9.14-eclipse-temurin-17-alpine`. Copia primero `pom.xml`, resuelve las dependencias para aprovechar la caché y después copia `src`. `mvn -B clean package` compila, ejecuta las pruebas y crea el JAR.
+2. **runtime** usa `eclipse-temurin:17-jre-alpine`. Copia únicamente el JAR desde la etapa anterior, configura el puerto 8080 y ejecuta Spring Boot. La configuración del servicio mantiene la escucha en `0.0.0.0`.
+
+La disponibilidad de ambas etiquetas se verificó con:
 
 ```powershell
-mvn spring-boot:run "-Dspring-boot.run.arguments=--server.port=8084"
+docker manifest inspect maven:3.9.14-eclipse-temurin-17-alpine
+docker manifest inspect eclipse-temurin:17-jre-alpine
 ```
 
-## Peticiones HTTP
+El archivo [`.dockerignore`](microservicio-docker/.dockerignore) excluye `target`, metadatos Git e IDE, logs y archivos `.env` del contexto de construcción.
 
-```text
-GET http://localhost:8080/hello?name=Ana
-GET http://localhost:8080/hello?name=Julio
-GET http://localhost:8080/hello
+### Construir la imagen
+
+```powershell
+cd microservicio-docker
+docker build --pull --progress=plain -t hello:1.0 .
 ```
 
-La aplicación devuelve JSON. Sin `name`, usa `mundo`.
+### Ejecutar el contenedor
 
-## Estado de implementación
+```powershell
+docker run -d --name iswz2202-hello -p 8084:8080 hello:1.0
+```
 
-El microservicio Java, el endpoint `GET /hello` y las pruebas MockMvc para `Ana`, `Julio` y el nombre predeterminado están implementados. Docker y Azure Functions todavía no están implementados.
+El mapeo `8084:8080` significa **puerto 8084 del equipo → puerto 8080 del contenedor**. La aplicación escucha internamente en `0.0.0.0:8080`; las peticiones del host se realizan en `http://localhost:8084`.
+
+### Peticiones HTTP
+
+En Windows PowerShell se pueden comprobar las tres rutas con:
+
+```powershell
+curl.exe -i "http://localhost:8084/hello?name=Ana"
+curl.exe -i "http://localhost:8084/hello?name=Julio"
+curl.exe -i "http://localhost:8084/hello"
+```
+
+Las respuestas esperadas son `Hola Ana desde Docker`, `Hola Julio desde Docker` y `Hola mundo desde Docker`. Todas deben devolver HTTP 200 y `Content-Type: application/json`.
+
+### Revisar estado, puertos y logs
+
+```powershell
+docker ps --filter "name=^/iswz2202-hello$" --format "{{.ID}} {{.Names}} {{.Status}} {{.Ports}}"
+docker inspect --format "Estado={{.State.Status}} Puertos={{json .NetworkSettings.Ports}}" iswz2202-hello
+docker logs --tail 40 iswz2202-hello
+```
+
+## Resultados reales de la fase Docker
+
+- Los dos comandos `docker manifest inspect` confirmaron las etiquetas de las imágenes base.
+- `docker build --pull --progress=plain -t hello:1.0 .` terminó con éxito y creó la imagen `hello:1.0`. El build ejecutó las tres pruebas: **3 aprobadas, 0 fallos y 0 errores**.
+- Tiempo medido desde PowerShell para la construcción completa, incluyendo la descarga inicial de imágenes base: **46,015 segundos**.
+- Tiempo medido desde `docker run` hasta la primera respuesta HTTP 200: **2,038 segundos**.
+- Las peticiones reales para Ana, Julio y sin parámetros devolvieron HTTP 200, `application/json` y los mensajes esperados.
+- `docker inspect` mostró el contenedor en estado `running` con el puerto `8084` del host publicado hacia el `8080` del contenedor. Los logs confirmaron que Tomcat inició en el puerto 8080.
+
+## Estado actual
+
+El microservicio Java está probado y contenerizado. El contenedor `iswz2202-hello` se dejó en ejecución para la captura de evidencias. La imagen no se ha publicado en Docker Hub y Azure Functions todavía no está implementado.
