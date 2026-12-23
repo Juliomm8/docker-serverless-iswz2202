@@ -1,5 +1,9 @@
 # Salidas de Maven
 microservicio-docker/target/
+funcion-serverless/target/
+funcion-serverless/local.settings.json
+funcion-serverless/.func/
+funcion-serverless/.azurefunctions/
 
 # Archivos compilados y de IDE
 *.class
