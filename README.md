@@ -4,7 +4,7 @@ Proyecto académico de la materia **ISWZ2202 — Diseño y Arquitectura de Softw
 
 ## Objetivo
 
-Implementar y comparar el mismo servicio REST mediante contenedores Docker y Azure Functions Serverless. El servicio Java ya está implementado y en esta fase se añade su contenerización con Docker. Azure Functions queda para una fase posterior.
+Implementar y comparar el mismo servicio REST mediante contenedores Docker y Azure Functions Serverless. El servicio Java y su versión Docker están implementados; esta fase añade una función Java HTTP Trigger que se ejecuta localmente con Azure Functions Core Tools. No se crean recursos en Azure.
 
 ## Tecnologías
 
@@ -13,6 +13,8 @@ Implementar y comparar el mismo servicio REST mediante contenedores Docker y Azu
 - Spring Boot 3.5.16 y Spring Web
 - JUnit 5 y MockMvc
 - Docker con imágenes oficiales de Maven y Eclipse Temurin
+- Azure Functions Core Tools v4, Azure Functions Java Library y Maven Plugin
+- Jackson para serializar la respuesta JSON de la función
 
 ## Microservicio REST
 
@@ -117,6 +119,63 @@ docker run -d --name iswz2202-hello-hub -p 8085:8080 juliomm08/hello:1.0
 
 El ejemplo publica el puerto interno 8080 en el puerto 8085 del equipo; se verificó que 8085 estaba disponible al documentarlo. El contenedor `iswz2202-hello` que ya usa 8084 se mantiene intacto.
 
+## Azure Functions Serverless en local
+
+### Arquitectura y HTTP Trigger
+
+El proyecto independiente está en [`funcion-serverless`](funcion-serverless). Azure Functions Core Tools inicia el host local en el puerto 7071 y el worker Java invoca el método anotado. `@FunctionName("hello")` registra la función y `@HttpTrigger` acepta exclusivamente `GET` con autorización `ANONYMOUS` para la demostración local.
+
+La ruta local es `/api/hello`. La función lee el parámetro `name`; si no existe o está vacío, usa `mundo`. Jackson serializa el objeto de respuesta, que devuelve HTTP 200 con `Content-Type: application/json; charset=utf-8`. Para Ana, el cuerpo HTTP verificado exactamente es:
+
+```json
+{"message":"Hola Ana desde una función"}
+```
+
+### Configuración y ejecución
+
+Desde la raíz del repositorio, copia el ejemplo opcional de configuración local y ejecuta Maven. `local.settings.json` está excluido de Git:
+
+```powershell
+cd funcion-serverless
+Copy-Item local.settings.example.json local.settings.json
+$env:PATH = "$env:ProgramFiles\Microsoft\Azure Functions Core Tools;$env:PATH"
+mvn clean package
+mvn azure-functions:run
+```
+
+Core Tools 4.17.0 está instalado en `C:\Program Files\Microsoft\Azure Functions Core Tools`, pero no estaba en el `PATH` de la sesión. La línea de PowerShell lo añade solo al proceso actual; no cambia la configuración global. Esta función solo usa un HTTP Trigger, por lo que no necesita Azurite ni una cuenta de almacenamiento.
+
+### Peticiones HTTP locales
+
+Con `mvn azure-functions:run` activo:
+
+```powershell
+Invoke-WebRequest -Uri "http://localhost:7071/api/hello?name=Ana" -UseBasicParsing
+Invoke-WebRequest -Uri "http://localhost:7071/api/hello?name=Julio" -UseBasicParsing
+Invoke-WebRequest -Uri "http://localhost:7071/api/hello" -UseBasicParsing
+```
+
+Las respuestas reales devolvieron HTTP 200, `application/json; charset=utf-8` y los mensajes `Hola Ana desde una función`, `Hola Julio desde una función` y `Hola mundo desde una función`.
+
+### Diferencias de implementación
+
+| Aspecto | Servicio Docker | Azure Functions local |
+| --- | --- | --- |
+| Entrada | Controlador Spring MVC en `/hello` | Método Java con `@HttpTrigger` en `/api/hello` |
+| Ejecución local | Contenedor Docker; host 8084 hacia el puerto interno 8080 | Functions Host y worker Java; puerto local 7071 |
+| Mensaje | Termina en `desde Docker` | Termina en `desde una función` |
+
+La tabla describe las implementaciones locales; no es la comparación definitiva de arquitecturas.
+
+### Resultados reales y configuración
+
+- `mvn clean package` terminó con `BUILD SUCCESS`; JUnit ejecutó **4 pruebas, 0 fallos y 0 errores** (Ana, Julio, parámetro ausente y parámetro vacío). Tiempo local medido: **10,998 segundos**.
+- `mvn azure-functions:run` encontró Azure Functions Core Tools **4.17.0** y Functions Runtime **4.1055.300.26527**. El endpoint `hello` se registró como `[GET] http://localhost:7071/api/hello`.
+- El tiempo desde el inicio del comando Maven del runtime hasta la primera respuesta HTTP 200 fue **31,488 segundos**, medido localmente; incluye el arranque de Maven, Core Tools y el worker Java.
+- La primera compilación tuvo un error de importación de `HttpMethod`; se corrigió para usar `com.microsoft.azure.functions.HttpMethod`. La siguiente compilación pasó.
+- `func` no estaba en `PATH`, aunque Core Tools sí estaba instalado. Se resolvió usando su directorio solo en el `PATH` temporal del proceso. Azurite no estaba instalado y no se necesitó para este HTTP Trigger.
+- Se seleccionó expresamente la **modalidad local permitida por el docente**. No se contrataron ni crearon recursos en Azure; estas mediciones no representan tiempos de ejecución en Azure.
+
 ## Estado actual
 
-El microservicio Java está probado y contenerizado, y la imagen `juliomm08/hello:1.0` está publicada en Docker Hub. El contenedor `iswz2202-hello` se dejó en ejecución para la captura de evidencias. Azure Functions todavía no está implementado.
+El servicio Java está probado en Spring Boot, Docker y Azure Functions local. La imagen `juliomm08/hello:1.0` está publicada en Docker Hub; el contenedor `iswz2202-hello` permanece activo en 8084 y el runtime local de Azure Functions permanece activo en 7071 para las capturas. No se ha realizado una comparación definitiva de arquitecturas ni una estimación de costos.
