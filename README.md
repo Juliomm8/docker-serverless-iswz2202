@@ -186,16 +186,6 @@ Invoke-WebRequest -Uri "http://localhost:7071/api/hello" -UseBasicParsing
 
 Las respuestas reales devolvieron HTTP 200, `application/json; charset=utf-8` y los mensajes `Hola Ana desde una función`, `Hola Julio desde una función` y `Hola mundo desde una función`.
 
-### Diferencias de implementación
-
-| Aspecto | Servicio Docker | Azure Functions local |
-| --- | --- | --- |
-| Entrada | Controlador Spring MVC en `/hello` | Método Java con `@HttpTrigger` en `/api/hello` |
-| Ejecución local | Contenedor Docker; host 8084 hacia el puerto interno 8080 | Functions Host y worker Java; puerto local 7071 |
-| Mensaje | Termina en `desde Docker` | Termina en `desde una función` |
-
-La tabla describe las implementaciones locales; no es la comparación definitiva de arquitecturas.
-
 ### Resultados reales y configuración
 
 - `mvn clean package` terminó con `BUILD SUCCESS`; JUnit ejecutó **4 pruebas, 0 fallos y 0 errores** (Ana, Julio, parámetro ausente y parámetro vacío). Tiempo local medido: **10,998 segundos**.
@@ -204,6 +194,82 @@ La tabla describe las implementaciones locales; no es la comparación definitiva
 - La primera compilación tuvo un error de importación de `HttpMethod`; se corrigió para usar `com.microsoft.azure.functions.HttpMethod`. La siguiente compilación pasó.
 - `func` no estaba en `PATH`, aunque Core Tools sí estaba instalado. Se resolvió usando su directorio solo en el `PATH` temporal del proceso. Azurite no estaba instalado y no se necesitó para este HTTP Trigger.
 - Se seleccionó expresamente la **modalidad local permitida por el docente**. No se contrataron ni crearon recursos en Azure; estas mediciones no representan tiempos de ejecución en Azure.
+
+## Comparación arquitectónica
+
+Ambas soluciones implementan el saludo con Java, pero tienen una ruta y un sufijo de respuesta propios del ejercicio. La tabla compara el modelo de operación; Azure Functions se probó solo en local y no se desplegó en Azure.
+
+| Aspecto | Microservicio en Docker | Azure Functions Serverless |
+| --- | --- | --- |
+| Complejidad de implementación | Se define la aplicación Spring MVC y se empaqueta el servicio. También hay que describir la imagen, el runtime y la operación del contenedor. | La función se declara con anotaciones del trigger y depende de la estructura, el worker y el plugin de Functions. En este trabajo hubo que corregir el `PATH` de Core Tools y la importación de `HttpMethod`. |
+| Empaquetado | Imagen OCI multietapa con un JAR y un JRE. | Paquete Java con clases, dependencias y metadatos de Azure Functions; el host administra la invocación. |
+| Despliegue | La imagen se puede ejecutar en un servidor o una plataforma de contenedores; la imagen `juliomm08/hello:1.0` está publicada. | Se ejecutó localmente con Core Tools. Un despliegue real requeriría publicar la Function App y configurarla en Azure; eso no se realizó. |
+| Escalabilidad | Se agregan réplicas y capacidad de cómputo mediante configuración del host u orquestador. | Los planes Consumption ajustan instancias automáticamente según eventos, sujetos a límites y cuotas del plan. |
+| Costos | El ejemplo usa capacidad provisionada con costo mensual relativamente fijo mientras los dos servidores están encendidos. | Consumption cobra ejecuciones y recursos facturables; una aplicación inactiva puede reducir cómputo, pero almacenamiento, red y otros recursos se cobran aparte. |
+| Control de infraestructura | Mayor control de sistema operativo, imagen, red y asignación de recursos, junto con mayor responsabilidad operativa. | Menor control sobre el host y el sistema operativo; Microsoft administra la infraestructura del plan. |
+| Arranque en frío | Un contenedor que permanece activo no necesita arrancar por cada petición; sí puede tardar al iniciar o reiniciarse. | En Consumption puede haber arranque en frío cuando la aplicación parte de cero o escala desde cero. Depende del plan y de la carga. |
+| Memoria y tiempo de ejecución | Se restringen según los recursos asignados al contenedor y la capacidad del servidor. | En el plan Consumption tradicional, la instancia tiene hasta 1,5 GB y un CPU; el tiempo de ejecución configurado es 5 minutos por defecto y 10 minutos como máximo. Una respuesta HTTP también tiene un límite de 230 segundos. |
+| Persistencia del estado | La memoria del contenedor no es persistente; los datos deben guardarse en volúmenes o servicios externos. | Las funciones también deben diseñarse sin estado entre invocaciones y persistir datos en servicios externos. |
+| Mantenimiento | El equipo mantiene el código, dependencias, imagen base, despliegues, capacidad y observabilidad del host. | El equipo mantiene el código, dependencias y configuración; Azure mantiene el host de Functions y la infraestructura administrada. |
+
+Las cifras y el comportamiento de escalado de Functions varían con el plan, el sistema operativo y las cuotas regionales. En Consumption tradicional, la documentación actual indica un máximo de 200 instancias en Windows o 100 en Linux. La concurrencia, el límite de instancias y la capacidad real deben verificarse para una carga concreta; el máximo documentado no garantiza que esta función sostenga 5000 solicitudes por segundo. Véanse [planes y escalado de Azure Functions](https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale) y [concurrencia](https://learn.microsoft.com/en-us/azure/azure-functions/functions-concurrency).
+
+## Respuestas a las preguntas del docente
+
+### ¿Qué fue más rápido de implementar y desplegar?
+
+No se midió el tiempo dedicado a escribir cada solución ni se desplegó Azure Functions en la nube, por lo que no hay una medida de duración de implementación o despliegue remoto. En las mediciones locales disponibles, el empaquetado Maven de Serverless tardó **10,998 s**, frente a **46,015 s** para construir la imagen Docker. Los procedimientos no son equivalentes: la medición Docker incluyó descargas iniciales de imágenes base. Para quedar disponible a la primera respuesta HTTP 200, Docker tardó **2,038 s** y el runtime local de Functions **31,488 s**; la última cifra incluye Maven, Core Tools y el worker Java. Por tanto, Maven tardó menos en empaquetar y el contenedor local quedó listo antes en este entorno.
+
+### ¿Qué complejidad se encontró en cada tecnología?
+
+En Docker hubo que definir las etapas de construcción y ejecución, gestionar la imagen y mapear el puerto externo 8084 al interno 8080. En Serverless hubo que integrar Maven, el plugin y el runtime local de Azure Functions. Core Tools estaba instalado, pero `func` no se encontraba en el `PATH`; se agregó su carpeta solo al `PATH` de la sesión de PowerShell. También se corrigió la importación de `HttpMethod` a `com.microsoft.azure.functions.HttpMethod`. Son observaciones de este entorno, no resultados de rendimiento.
+
+### ¿Qué arquitectura recomendaría para picos altos?
+
+Para una demanda muy variable consideraría primero Serverless, porque el plan Consumption puede escalar automáticamente con el volumen de eventos y reduce la administración de servidores. La recomendación queda condicionada a pruebas de carga, límites de escalado y concurrencia, latencia de arranque, dependencias y presupuesto. Un servicio Docker también puede escalar horizontalmente, pero exige aprovisionar y operar la capacidad correspondiente. Serverless no siempre cuesta menos.
+
+Las mediciones del proyecto son **locales** y corresponden a comandos y procedimientos distintos. No son benchmarks de producción, pruebas de carga ni mediciones de Azure en la nube.
+
+## Estimación referencial de costos
+
+Los cálculos siguientes aplican las tarifas y supuestos indicados para el ejercicio. La tarifa efectiva depende de región, moneda, contrato, uso compartido de la cuota gratuita y cambios del proveedor. La página oficial de Azure confirma las franquicias mensuales del plan Consumption tradicional; sus precios se deben comprobar para la región y suscripción elegidas. [Azure Functions: precios](https://learn.microsoft.com/azure/azure-functions/pricing).
+
+### Azure Functions Consumption tradicional: 100 millones de solicitudes al mes
+
+Supuestos: 512 MB facturables por invocación (**0,5 GB**), duración facturable de **0,1 s**, 100 millones de ejecuciones y las franquicias indicadas de 1 millón de ejecuciones y 400.000 GB-s. Se usan las tarifas de cálculo proporcionadas para este análisis: **$0,20 por millón de ejecuciones adicionales** y **$0,000016 por GB-s adicional**.
+
+| Concepto | Cálculo | Estimación |
+| --- | --- | ---: |
+| GB-s totales | 100.000.000 × 0,5 GB × 0,1 s | 5.000.000 GB-s |
+| GB-s facturables | 5.000.000 − 400.000 gratuitos | 4.600.000 GB-s |
+| Cargo por cómputo | 4.600.000 × $0,000016 | $73,60 |
+| Ejecuciones facturables | 100.000.000 − 1.000.000 gratuitas | 99.000.000 |
+| Cargo por ejecuciones | 99 × $0,20 por millón | $19,80 |
+| **Total mensual estimado** | $73,60 + $19,80 | **$93,40** |
+
+Las franquicias de Consumption son por suscripción, compartidas por las Function Apps elegibles. La cuenta de almacenamiento asociada, red y otros servicios se cobran por separado cuando corresponda.
+
+### Docker en dos servidores DigitalOcean
+
+Supuestos: dos Droplets Basic de **2 vCPU y 4 GiB** a **$24 mensuales cada uno**, más un balanceador regional desde **$12 mensuales**.
+
+| Concepto | Cálculo | Estimación |
+| --- | --- | ---: |
+| Dos servidores | 2 × $24 | $48/mes |
+| Balanceador regional | 1 × $12 | $12/mes |
+| **Total mensual estimado** | $48 + $12 | **$60/mes** |
+
+La página oficial muestra el plan Basic de 2 vCPU y 4 GiB por $24 al mes y el balanceador regional desde $12 al mes. [DigitalOcean: Droplets](https://www.digitalocean.com/pricing/droplets), [DigitalOcean: balanceadores](https://www.digitalocean.com/pricing/load-balancers).
+
+Los $60 no prueban que dos servidores puedan atender una carga determinada. No se hicieron pruebas de carga y no se incluyen, entre otros conceptos, impuestos, copias de seguridad, monitoreo, almacenamiento adicional, transferencia que exceda la asignación o trabajo de operación. Tampoco se incluyen en el cálculo Azure almacenamiento, red, telemetría ni otros recursos. Son cifras de referencia, no cotizaciones ni facturas.
+
+## Caso de estudio: tienda en línea con un pico de 100 veces
+
+Con una carga normal de **50 solicitudes por segundo** y un pico de **5000 solicitudes por segundo** durante dos horas, el factor de aumento es **100**. El pico representa **5000 × 2 × 3600 = 36.000.000 solicitudes**. Si durante las otras 22 horas se mantuvieran 50 solicitudes por segundo, habría además 3.960.000 solicitudes ese día; el escenario no especifica cuántos días se repite.
+
+Serverless es una alternativa a evaluar para absorber ese patrón porque escala automáticamente y evita mantener toda la capacidad pico encendida durante las horas normales. Sus límites son relevantes: el escalado no es instantáneo, pueden aparecer arranques en frío y las cuotas máximas del plan o la concurrencia por instancia pueden dejar solicitudes en espera o elevar la latencia. En Consumption tradicional el máximo publicado es 200 instancias para Windows o 100 para Linux, y el plan tiene un límite de 10 minutos por ejecución, además del límite de respuesta HTTP de 230 segundos. Una ráfaga sostenida de 5000 solicitudes por segundo requiere validar región, plan, límites, dependencias y comportamiento bajo carga antes de aceptar ese nivel de servicio. Microsoft describe el [escalado controlado por eventos](https://learn.microsoft.com/azure/azure-functions/event-driven-scaling) y los [límites de hosting](https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale).
+
+Con Docker se puede dimensionar una plataforma para el pico y distribuir tráfico entre réplicas, pero el equipo debe mantener capacidad, balanceo, actualizaciones y observabilidad. Dos servidores de 2 vCPU y 4 GiB más un balanceador, aunque suman $60 bajo el supuesto de precio elegido, **no tienen capacidad demostrada** para este pico. El costo más bajo del modelo fijo no demuestra suficiencia; el costo de Serverless depende del volumen y duración facturables. Recomendaría probar primero Serverless para este perfil de ráfagas y conservar una alternativa de escalado con contenedores si las pruebas, latencia, límites o costos lo justifican.
 
 ## Estado actual
 
